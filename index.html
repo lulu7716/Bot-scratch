@@ -105,7 +105,7 @@ async function scan(){
   }
   await Promise.all(Array.from({length:Math.min(3,members.length)},()=>profileWorker()));
   render();$("#status").textContent="Terminé : "+members.length+" membres récupérés (curateurs et managers), sur "+pagesConsulted+" pages. La liste affiche maintenant tout le monde, pas seulement les profils avec mots-clés.";
- }catch(e){$("#status").textContent="Impossible de terminer : "+e.message+"\nAttends un peu avant de réessayer. Si le navigateur bloque l’API Scratch (CORS), le site ne peut pas contourner cette restriction."}
+ }catch(e){$("#status").textContent="Impossible de terminer : "+e.message+"\nAttends un peu avant de réessayer. Le site passe maintenant par une fonction Vercel limitée aux seules routes publiques Scratch nécessaires."}
  finally{btn.disabled=false}
 }
 function render(){
