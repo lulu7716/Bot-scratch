@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scratch Scout — Bot de recherche</title>
+<style>
+:root{color-scheme:dark;--bg:#101522;--panel:#1a2335;--line:#2c3952;--text:#edf3ff;--muted:#aab8cf;--accent:#ffab35;--blue:#77b7ff;--green:#73d6a0}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 15% 0%,#263454 0,transparent 36%),var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+main{width:min(980px,94%);margin:38px auto 70px}.hero{margin-bottom:24px}.eyebrow{color:var(--accent);font-weight:800;letter-spacing:.12em;text-transform:uppercase;font-size:12px}h1{font-size:clamp(30px,5vw,46px);line-height:1.05;margin:8px 0}p{color:var(--muted)}.panel{background:linear-gradient(145deg,#1d2940,#171f30);border:1px solid var(--line);border-radius:18px;padding:22px;margin:16px 0;box-shadow:0 12px 35px #0003}
+label{display:block;font-weight:700;margin-bottom:8px}input{width:100%;padding:14px 15px;border-radius:11px;border:1px solid #43516c;background:#0e1523;color:var(--text);font:inherit;outline:none}input:focus{border-color:var(--blue);box-shadow:0 0 0 3px #77b7ff22}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}button{border:0;border-radius:11px;padding:12px 17px;font:700 14px system-ui;cursor:pointer;background:var(--accent);color:#231707}button.secondary{background:#2b3a54;color:var(--text);border:1px solid #465775}button:disabled{opacity:.55;cursor:wait}
+.note{font-size:13px}.status{margin-top:14px;padding:12px 14px;background:#111a29;border:1px solid var(--line);border-radius:10px;color:var(--muted);white-space:pre-wrap}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}.stat{background:#111a29;border:1px solid var(--line);border-radius:12px;padding:13px}.stat strong{display:block;font-size:25px}.stat span{color:var(--muted);font-size:12px}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}.toolbar input{flex:1;min-width:190px}.person{display:flex;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid var(--line)}.person:last-child{border:0}.avatar{width:44px;height:44px;border-radius:50%;background:#293955;object-fit:cover}.person-info{min-width:0;flex:1}.person a{color:var(--blue);text-decoration:none;font-weight:750}.person small{display:block;color:var(--muted)}.tag{display:inline-block;background:#254437;color:#9be7ba;border-radius:20px;padding:3px 9px;font-size:11px;margin-top:5px}.empty{text-align:center;padding:26px;color:var(--muted)}
+footer{color:#8796ad;font-size:12px;margin:20px 4px}a{color:var(--blue)}
+@media(max-width:600px){main{margin-top:22px}.panel{padding:16px}.stats{grid-template-columns:1fr 1fr}.person{align-items:flex-start}}
+</style></head>
+<body><main>
+<header class="hero"><div class="eyebrow">Outil communautaire · Scratch</div><h1>Scratch Scout <span aria-hidden="true">🔎</span></h1><p>Repère les membres d’un studio Scratch qui indiquent publiquement aimer Scratch ou la création de jeux. Tu gardes la main sur les invitations.</p></header>
+<section class="panel">
+<label for="studio">Lien ou identifiant du studio Scratch</label>
+<input id="studio" placeholder="Ex. https://scratch.mit.edu/studios/12345678/">
+<div class="actions"><button id="scan">Analyser les membres</button><button class="secondary" id="example">Ouvrir le studio Griffpatch (recherche)</button></div>
+<p class="note">Le bot consulte uniquement les listes publiques de curateurs et les textes publics des profils (bio / « ce que je fais »). Il ne lit aucun projet et n’envoie aucun message ni invitation.</p>
+<div id="status" class="status" role="status">Prêt. Colle le lien d’un studio pour commencer.</div>
+</section>
+<section id="results" class="panel" hidden>
+<div class="stats"><div class="stat"><strong id="total">0</strong><span>membres récupérés</span></div><div class="stat"><strong id="matched">0</strong><span>profils pertinents</span></div><div class="stat"><strong id="pages">0</strong><span>pages consultées</span></div></div>
+<div class="toolbar"><input id="filter" aria-label="Filtrer les résultats" placeholder="Filtrer par pseudo…"><button class="secondary" id="csv">Exporter CSV</button></div>
+<div id="list"></div>
+</section>
+<footer>Scratch Scout n’est pas affilié à Scratch ni à Griffpatch. Utilise les données avec respect, sans spam. En cas d’erreur d’accès ou de limite de l’API, réessaie plus tard plutôt que de multiplier les requêtes.</footer>
+</main>
+<script>
+const $=s=>document.querySelector(s), pause=ms=>new Promise(r=>setTimeout(r,ms));
+let people=[];
+function studioId(v){const m=v.trim().match(/(?:studios\/)?(\d{4,})(?:\/|$)/);return m?m[1]:/^\d+$/.test(v.trim())?v.trim():null}
+function scoreProfile(p){const about=[p.bio,p.status].filter(Boolean).join(" ").toLowerCase();const terms=["scratch","scratcher","coding","coder","programming","game developer","making games","block coding","griffpatch"];const hits=[...new Set(terms.filter(t=>about.includes(t)))];return {hits,about}}
+async function api(url){const res=await fetch(url,{headers:{"Accept":"application/json"}});if(!res.ok)throw new Error("Scratch API : "+res.status+" "+res.statusText);return res.json()}
+async function scan(){
+ const id=studioId($("#studio").value);if(!id){$("#status").textContent="Lien ou identifiant invalide. Exemple : https://scratch.mit.edu/studios/12345678/";return}
+ const btn=$("#scan");btn.disabled=true;people=[];$("#results").hidden=true;$("#status").textContent="Connexion à Scratch…";
+ try{
+  let offset=0,pages=0,members=[];
+  while(true){$("#status").textContent="Récupération des membres publics… "+members.length+" trouvés";const batch=await api("https://api.scratch.mit.edu/studios/"+id+"/curators?limit=40&offset="+offset);pages++;if(!Array.isArray(batch)||!batch.length)break;members.push(...batch);if(batch.length<40)break;offset+=40;await pause(900);if(pages>=20)break}
+  if(!members.length)throw new Error("Aucun membre trouvé. Vérifie que le studio existe et que sa liste de curateurs est publique.");
+  $("#status").textContent="Lecture des profils publics : 0 / "+members.length;
+  const seen=new Set();
+  for(let i=0;i<members.length;i++){
+   const username=members[i].username;if(!username||seen.has(username))continue;seen.add(username);
+   try{const profile=await api("https://api.scratch.mit.edu/users/"+encodeURIComponent(username)+"/profile");const s=scoreProfile(profile);people.push({username,avatar:profile.images?.["90x90"]||"",hits:s.hits,bio:[profile.bio,profile.status].filter(Boolean).join(" ").replace(/\s+/g," ").trim()});}
+   catch(e){people.push({username,avatar:"",hits:[],bio:"Profil non accessible pour le moment."})}
+   if(i%4===0||i===members.length-1)$("#status").textContent="Lecture des profils publics : "+(i+1)+" / "+members.length;
+   await pause(450);
+  }
+  render();$("#results").hidden=false;$("#status").textContent="Terminé. "+members.length+" membres consultés. Aucun compte Scratch n’a été utilisé et aucune action sociale n’a été effectuée.";
+ }catch(e){$("#status").textContent="Impossible de terminer : "+e.message+"\nTu peux réessayer plus tard ou ouvrir le studio directement sur Scratch."}
+ finally{btn.disabled=false}
+}
+function render(){const q=$("#filter").value.toLowerCase();const found=people.filter(p=>p.hits.length&&p.username.toLowerCase().includes(q));$("#total").textContent=people.length;$("#matched").textContent=people.filter(p=>p.hits.length).length;$("#pages").textContent=Math.ceil(people.length/40);$("#list").innerHTML=found.length?found.map(p=>'<div class="person"><img class="avatar" alt="" src="'+(p.avatar||"")+'"><div class="person-info"><a target="_blank" rel="noopener" href="https://scratch.mit.edu/users/'+encodeURIComponent(p.username)+'/">@'+p.username+'</a><small>'+escapeHtml(p.bio||"Aucune description publique.")+'</small><span class="tag">Indice : '+p.hits.join(", ")+'</span></div></div>').join(""):'<div class="empty">Aucun profil correspondant dans le texte public des membres. Tu peux consulter tous les membres directement sur Scratch.</div>'}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+$("#scan").addEventListener("click",scan);$("#filter").addEventListener("input",render);
+$("#example").addEventListener("click",()=>window.open("https://scratch.mit.edu/search/studios?q=griffpatch","_blank","noopener"));
+$("#csv").addEventListener("click",()=>{const rows=[["username","profile_url","public_text","keyword_matches"],...people.filter(p=>p.hits.length).map(p=>[p.username,"https://scratch.mit.edu/users/"+p.username+"/",p.bio,p.hits.join("; ")])];const csv=rows.map(r=>r.map(x=>'"'+String(x??"").replace(/"/g,'""')+'"').join(",")).join("\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}));a.download="scratch-scout.csv";a.click();URL.revokeObjectURL(a.href)});
+</script></body></html>
