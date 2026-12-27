@@ -91,7 +91,7 @@ async function scan(){
     let avatar="",bio="",hits=[];
     try{
      const profile=await api("https://api.scratch.mit.edu/users/"+encodeURIComponent(username)+"/profile");
-     const scored=scoreProfile(profile);hits=scored.hits;bio=[profile.bio,profile.status].filter(Boolean).join(" ").replace(/\\s+/g," ").trim();
+     const scored=scoreProfile(profile);hits=scored.hits;bio=[profile.bio,profile.status].filter(Boolean).join(" ").replace(/\s+/g," ").trim();
      avatar=profile.images?.["90x90"]||"";
     }catch(error){bio="Profil non accessible pour le moment."}
     people[i]={username,role:member.role,avatar,bio,hits};
